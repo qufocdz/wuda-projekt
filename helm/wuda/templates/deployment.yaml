@@ -1,0 +1,81 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wuda
+spec:
+  replicas: {{ .Values.replicaCount }}
+
+  selector:
+    matchLabels:
+      app: wuda
+
+  template:
+    metadata:
+      labels:
+        app: wuda
+
+    spec:
+      containers:
+        - name: django
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+
+          ports:
+            - containerPort: 8000
+
+          envFrom:
+            - configMapRef:
+                name: wuda-config
+            - secretRef:
+                name: wuda-app-secret
+
+          command:
+            - /bin/sh
+            - -c
+
+          args:
+            - |
+              python - <<'PY'
+              import os
+              import socket
+              import sys
+              import time
+
+              host = os.getenv("DB_HOST", "mysql")
+              port = int(os.getenv("DB_PORT", "3306"))
+
+              for attempt in range(60):
+                  try:
+                      with socket.create_connection((host, port), timeout=3):
+                          print("MySQL is available")
+                          break
+                  except OSError:
+                      print("Waiting for MySQL...")
+                      time.sleep(2)
+              else:
+                  sys.exit("MySQL connection timeout")
+              PY
+
+              python manage.py migrate --noinput
+
+              exec gunicorn mysite.wsgi:application --bind 0.0.0.0:8000
+
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+
+          readinessProbe:
+            tcpSocket:
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 5
+
+          livenessProbe:
+            tcpSocket:
+              port: 8000
+            initialDelaySeconds: 30
+            periodSeconds: 10

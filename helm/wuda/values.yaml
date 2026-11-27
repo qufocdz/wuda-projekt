@@ -1,0 +1,27 @@
+replicaCount: 2
+
+image:
+  repository: ghcr.io/qufocdz/wuda-projekt
+  tag: latest
+  pullPolicy: Always
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 8000
+
+ingress:
+  enabled: true
+  className: traefik
+  host: wuda.local
+
+config:
+  DEBUG: "False"
+  ALLOWED_HOSTS: "wuda.local,localhost,127.0.0.1"
+  DB_HOST: mysql
+  DB_PORT: "3306"
+
+mysql:
+  enabled: true
+  image: mysql:8.4
+  storage: 2Gi
