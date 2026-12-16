@@ -31,4 +31,17 @@ The following tasks were completed:
 ![CI/CD Pipeline Diagram](./docs/cicd-pipeline.png)
 **Figure 2. CI/CD Pipeline Diagram**
 
-TEST CI/CD
+## Stage 2 - Kubernetes Deployment
+
+The second stage revolved around deploying the system to a Kubernetes cluster using Helm. It was also required to provide ability to modify cluster elements using values.yaml file.
+
+The following tasks were completed:
+- Installed K3s on a Linux-based VM.
+- Designed cluster architecture and displayed it on a diagram.
+- Created a Kubernetes namespace for the application.
+- Created Helm Chart templates for the individual application components and Kubernetes resources.
+- Deployed the application to the Kubernetes cluster using Helm.
+- Verified the deployment and tested the ability to scale the application by modifying the number of replicas through the Helm values file.
+
+![Cluster Architecture Diagram](./docs/cluster-architecture.png)
+**Figure 3. Cluster Architecture Diagram**
