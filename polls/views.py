@@ -1,13 +1,17 @@
+import logging
 from time import perf_counter
 
-from django.shortcuts import get_object_or_404, render
 from django.http import HttpResponseRedirect
+from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views import generic
 
 from mysite import telemetry
 from .models import Choice, Question
+
+
+logger = logging.getLogger(__name__)
 
 
 class IndexView(generic.ListView):
@@ -52,7 +56,6 @@ def vote(request, question_id):
         )
 
     except (KeyError, Choice.DoesNotExist):
-        # Counter - błędna próba głosowania
         telemetry.get_instrument("vote_errors_counter").add(
             1,
             attributes={
@@ -60,12 +63,16 @@ def vote(request, question_id):
             },
         )
 
-        # Histogram - czas obsługi błędnego głosowania
         telemetry.get_instrument("vote_duration_histogram").record(
             perf_counter() - start_time,
             attributes={
                 "status": "error",
             },
+        )
+
+        logger.warning(
+            "Invalid vote attempt: question_id=%s",
+            question.id,
         )
 
         return render(request, 'polls/detail.html', {
@@ -84,7 +91,6 @@ def vote(request, question_id):
         selected_choice.votes += 1
         selected_choice.save()
 
-    # Counter - poprawnie oddany głos
     telemetry.get_instrument("votes_counter").add(
         1,
         attributes={
@@ -92,7 +98,6 @@ def vote(request, question_id):
         },
     )
 
-    # Histogram - czas obsługi poprawnego głosowania
     telemetry.get_instrument("vote_duration_histogram").record(
         perf_counter() - start_time,
         attributes={
@@ -100,7 +105,12 @@ def vote(request, question_id):
         },
     )
 
-    # Redirect after successful vote
+    logger.info(
+        "Vote successfully submitted: question_id=%s choice_id=%s",
+        question.id,
+        selected_choice.id,
+    )
+
     return HttpResponseRedirect(
         reverse('polls:results', args=(question.id,))
     )

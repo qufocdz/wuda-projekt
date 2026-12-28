@@ -11,6 +11,9 @@ https://docs.djangoproject.com/en/2.0/ref/settings/
 """
 
 import os
+import logging
+import sys
+
 from dotenv import load_dotenv
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -127,3 +130,64 @@ USE_TZ = True
 
 STATIC_URL = '/static/'
 STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
+
+# Logging configuration
+
+class TraceContextFilter(logging.Filter):
+    """
+    Ensures OpenTelemetry trace fields are available in every log record.
+    """
+
+    def filter(self, record):
+        if not hasattr(record, 'otelTraceID'):
+            record.otelTraceID = '0'
+
+        if not hasattr(record, 'otelSpanID'):
+            record.otelSpanID = '0'
+
+        return True
+
+
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'filters': {
+        'trace_context': {
+            '()': 'mysite.settings.TraceContextFilter',
+        },
+    },
+    'formatters': {
+        'verbose': {
+            'format': (
+                '%(asctime)s %(levelname)s '
+                '[trace_id=%(otelTraceID)s] '
+                '[span_id=%(otelSpanID)s] '
+                '%(name)s: %(message)s'
+            ),
+        },
+    },
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+            'stream': sys.stdout,
+            'formatter': 'verbose',
+            'filters': ['trace_context'],
+        },
+    },
+    'root': {
+        'handlers': ['console'],
+        'level': 'INFO',
+    },
+    'loggers': {
+        'django': {
+            'handlers': ['console'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+        'polls': {
+            'handlers': ['console'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+    },
+}
