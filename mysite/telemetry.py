@@ -24,119 +24,105 @@ from opentelemetry.instrumentation.django import DjangoInstrumentor
 from opentelemetry.instrumentation.logging import LoggingInstrumentor
 
 
-# Konfiguracja
-OTEL_ENDPOINT = os.getenv(
-    "OTEL_EXPORTER_OTLP_ENDPOINT",
-    "http://172.17.0.1:4317",
-)
+logger = logging.getLogger(__name__)
 
-SERVICE_NAME = os.getenv("OTEL_SERVICE_NAME", "polls")
-
-resource = Resource.create({
-    "service.name": SERVICE_NAME,
-})
+_initialized = False
 
 
-# =========================
-# TRACES
-# =========================
+def init_telemetry():
+    """
+    Inicjalizuje OpenTelemetry w procesie workera Gunicorna.
+    """
 
-trace_provider = TracerProvider(resource=resource)
+    global _initialized
 
-span_exporter = OTLPSpanExporter(
-    endpoint=OTEL_ENDPOINT,
-    insecure=True,
-)
+    # Zabezpieczenie przed wielokrotną inicjalizacją
+    if _initialized:
+        return
 
-trace_provider.add_span_processor(
-    BatchSpanProcessor(span_exporter)
-)
+    endpoint = os.getenv(
+        "OTEL_EXPORTER_OTLP_ENDPOINT",
+        "http://172.17.0.1:4317",
+    )
 
-trace.set_tracer_provider(trace_provider)
+    service_name = os.getenv(
+        "OTEL_SERVICE_NAME",
+        "polls",
+    )
 
+    service_version = os.getenv(
+        "OTEL_SERVICE_VERSION",
+        "1.0.0",
+    )
 
-# =========================
-# METRICS
-# =========================
+    # =========================
+    # RESOURCE
+    # =========================
 
-metric_exporter = OTLPMetricExporter(
-    endpoint=OTEL_ENDPOINT,
-    insecure=True,
-)
+    resource = Resource.create({
+        "service.name": service_name,
+        "service.version": service_version,
+    })
 
-metric_reader = PeriodicExportingMetricReader(
-    metric_exporter,
-    export_interval_millis=10000,
-)
+    # =========================
+    # TRACES
+    # =========================
 
-meter_provider = MeterProvider(
-    resource=resource,
-    metric_readers=[metric_reader],
-)
+    tracer_provider = TracerProvider(
+        resource=resource,
+    )
 
-metrics.set_meter_provider(meter_provider)
+    span_exporter = OTLPSpanExporter(
+        endpoint=endpoint,
+        insecure=True,
+    )
 
+    tracer_provider.add_span_processor(
+        BatchSpanProcessor(span_exporter)
+    )
 
-# =========================
-# WŁASNE METRYKI POLLS
-# =========================
+    trace.set_tracer_provider(tracer_provider)
 
-meter = metrics.get_meter("polls")
+    # =========================
+    # METRICS
+    # =========================
 
-votes_counter = meter.create_counter(
-    name="polls_votes_total",
-    description="Liczba oddanych glosow",
-    unit="1",
-)
+    metric_exporter = OTLPMetricExporter(
+        endpoint=endpoint,
+        insecure=True,
+    )
 
-vote_errors_counter = meter.create_counter(
-    name="polls_vote_errors_total",
-    description="Liczba bledow podczas glosowania",
-    unit="1",
-)
+    metric_reader = PeriodicExportingMetricReader(
+        exporter=metric_exporter,
+        export_interval_millis=10000,
+    )
 
-# Histogram czasu wykonywania operacji głosowania
-vote_duration = meter.create_histogram(
-    name="polls_vote_duration_seconds",
-    description="Czas wykonywania operacji glosowania",
-    unit="s",
-)
+    meter_provider = MeterProvider(
+        resource=resource,
+        metric_readers=[metric_reader],
+    )
 
+    metrics.set_meter_provider(meter_provider)
 
-def record_vote(question_id=None):
-    """Zapisuje informacje o oddanym głosie."""
+    # =========================
+    # DJANGO INSTRUMENTATION
+    # =========================
 
-    attributes = {}
+    DjangoInstrumentor().instrument()
 
-    if question_id is not None:
-        attributes["question_id"] = str(question_id)
+    # =========================
+    # LOGGING INSTRUMENTATION
+    # =========================
 
-    votes_counter.add(1, attributes)
+    LoggingInstrumentor().instrument(
+        set_logging_format=True,
+    )
 
+    _initialized = True
 
-def record_vote_error():
-    """Zapisuje błąd podczas głosowania."""
-
-    vote_errors_counter.add(1)
-
-
-def record_vote_duration(duration):
-    """Zapisuje czas operacji głosowania."""
-
-    vote_duration.record(duration)
-
-
-# =========================
-# DJANGO INSTRUMENTATION
-# =========================
-
-DjangoInstrumentor().instrument()
-
-LoggingInstrumentor().instrument(
-    set_logging_format=True
-)
-
-logging.getLogger(__name__).info(
-    "OpenTelemetry initialized for %s",
-    SERVICE_NAME,
-)
+    logger.info(
+        "OpenTelemetry initialized: service=%s version=%s endpoint=%s",
+        service_name,
+        service_version,
+        endpoint,
+    )

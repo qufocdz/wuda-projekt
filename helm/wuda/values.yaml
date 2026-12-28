@@ -1,4 +1,4 @@
-replicaCount: 2
+replicaCount: 3
 
 image:
   repository: ghcr.io/qufocdz/wuda-projekt
@@ -20,6 +20,18 @@ config:
   ALLOWED_HOSTS: "wuda.local,localhost,127.0.0.1"
   DB_HOST: mysql
   DB_PORT: "3306"
+  OTEL_SERVICE_NAME: "polls"
+  OTEL_SERVICE_VERSION: "1.0.0"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://172.17.0.1:4317"
+  OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+  OTEL_SEMCONV_STABILITY_OPT_IN: "http"
+
+secrets:
+  djangoSecretKey: ""
+  mysqlDatabase: django_db
+  mysqlUser: django_user
+  mysqlPassword: ""
+  mysqlRootPassword: ""
 
 mysql:
   enabled: true
