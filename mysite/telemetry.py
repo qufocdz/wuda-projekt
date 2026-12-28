@@ -1,5 +1,3 @@
-# mysite/telemetry.py
-
 import os
 import logging
 
@@ -26,7 +24,7 @@ from opentelemetry.instrumentation.logging import LoggingInstrumentor
 
 logger = logging.getLogger(__name__)
 
-_initialized = False
+_STATE = {"initialized": False}
 
 
 def init_telemetry():
@@ -34,10 +32,8 @@ def init_telemetry():
     Inicjalizuje OpenTelemetry w procesie workera Gunicorna.
     """
 
-    global _initialized
-
     # Zabezpieczenie przed wielokrotną inicjalizacją
-    if _initialized:
+    if _STATE["initialized"]:
         return
 
     endpoint = os.getenv(
@@ -118,7 +114,7 @@ def init_telemetry():
         set_logging_format=True,
     )
 
-    _initialized = True
+    _STATE["initialized"] = True
 
     logger.info(
         "OpenTelemetry initialized: service=%s version=%s endpoint=%s",

@@ -4,8 +4,6 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views import generic
 
-from mysite.telemetry import record_vote
-
 from .models import Choice, Question
 
 
@@ -51,8 +49,6 @@ def vote(request, question_id):
         })
     selected_choice.votes += 1
     selected_choice.save()
-
-    record_vote(question_id=selected_choice.question_id)
 
     # Always return an HttpResponseRedirect after successfully dealing
     # with POST data. This prevents data from being posted twice if a
