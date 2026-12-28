@@ -16,6 +16,7 @@ ingress:
   host: wuda.local
 
 config:
+  DJANGO_SETTINGS_MODULE: "mysite.settings"
   DEBUG: "False"
   ALLOWED_HOSTS: "wuda.local,localhost,127.0.0.1"
   DB_HOST: mysql

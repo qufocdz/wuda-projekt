@@ -1,9 +1,12 @@
+from time import perf_counter
+
 from django.shortcuts import get_object_or_404, render
 from django.http import HttpResponseRedirect
 from django.urls import reverse
 from django.utils import timezone
 from django.views import generic
 
+from mysite import telemetry
 from .models import Choice, Question
 
 
@@ -13,8 +16,7 @@ class IndexView(generic.ListView):
 
     def get_queryset(self):
         """
-        Return the last five published questions (not including those set to be
-        published in the future).
+        Return the last five published questions.
         """
         return Question.objects.filter(
             pub_date__lte=timezone.now()
@@ -29,7 +31,9 @@ class DetailView(generic.DetailView):
         """
         Excludes any questions that aren't published yet.
         """
-        return Question.objects.filter(pub_date__lte=timezone.now())
+        return Question.objects.filter(
+            pub_date__lte=timezone.now()
+        )
 
 
 class ResultsView(generic.DetailView):
@@ -38,19 +42,65 @@ class ResultsView(generic.DetailView):
 
 
 def vote(request, question_id):
+    start_time = perf_counter()
+
     question = get_object_or_404(Question, pk=question_id)
+
     try:
-        selected_choice = question.choice_set.get(pk=request.POST['choice'])
+        selected_choice = question.choice_set.get(
+            pk=request.POST['choice']
+        )
+
     except (KeyError, Choice.DoesNotExist):
-        # Redisplay the question voting form.
+        # Counter - błędna próba głosowania
+        telemetry.get_instrument("vote_errors_counter").add(
+            1,
+            attributes={
+                "question_id": str(question.id),
+            },
+        )
+
+        # Histogram - czas obsługi błędnego głosowania
+        telemetry.get_instrument("vote_duration_histogram").record(
+            perf_counter() - start_time,
+            attributes={
+                "status": "error",
+            },
+        )
+
         return render(request, 'polls/detail.html', {
             'question': question,
             'error_message': "You didn't select a choice.",
         })
-    selected_choice.votes += 1
-    selected_choice.save()
 
-    # Always return an HttpResponseRedirect after successfully dealing
-    # with POST data. This prevents data from being posted twice if a
-    # user hits the Back button.
-    return HttpResponseRedirect(reverse('polls:results', args=(question.id,)))
+    # Własny span - zapis głosu
+    with telemetry.get_instrument("tracer").start_as_current_span(
+        "vote.save"
+    ) as span:
+
+        span.set_attribute("poll.question_id", question.id)
+        span.set_attribute("poll.choice_id", selected_choice.id)
+
+        selected_choice.votes += 1
+        selected_choice.save()
+
+    # Counter - poprawnie oddany głos
+    telemetry.get_instrument("votes_counter").add(
+        1,
+        attributes={
+            "question_id": str(question.id),
+        },
+    )
+
+    # Histogram - czas obsługi poprawnego głosowania
+    telemetry.get_instrument("vote_duration_histogram").record(
+        perf_counter() - start_time,
+        attributes={
+            "status": "success",
+        },
+    )
+
+    # Redirect after successful vote
+    return HttpResponseRedirect(
+        reverse('polls:results', args=(question.id,))
+    )
